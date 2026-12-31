@@ -55,6 +55,7 @@ canvas:active{cursor:grabbing}
 .lb-room{pointer-events:auto;border:2px solid var(--ink);background:var(--paper);border-radius:10px;padding:3px 11px;line-height:1.4}
 .lb-room:hover,.lb-room.on{background:var(--sun)}
 .lb-item{font-size:13px;background:rgba(74,47,42,.88);color:#fff;border-radius:6px;padding:1px 7px}
+.lb-home{background:var(--brick);color:#fff;border:2px solid var(--ink);border-radius:10px;padding:3px 12px;pointer-events:none}
 .off{visibility:hidden}
 
 .msg{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:var(--sky);transition:opacity .4s}
@@ -62,7 +63,7 @@ canvas:active{cursor:grabbing}
 
 @media (max-width:760px){
   .title{left:16px;top:14px} .title h1{font-size:26px} .title p{display:none}
-  .tools{right:12px;top:12px;gap:6px} .tool{padding:0 11px;font-size:15px}
+  .tools{right:12px;top:12px;gap:6px} .tool{padding:0 9px;font-size:15px}
   .section{left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));width:auto;flex-direction:row}
   .section button{flex:1;min-width:0}
   .card{left:12px;right:12px;width:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 54px);max-height:34dvh;padding:12px 16px 14px}
@@ -81,6 +82,7 @@ canvas:active{cursor:grabbing}
 <div class="labels" id="labels"></div>
 <header class="title"><h1>Fish 家</h1><p id="hint">點房子或左下角的樓層，把它打開來看</p></header>
 <div class="tools">
+  <button class="tool" id="btnNext" aria-pressed="true">鄰居</button>
   <button class="tool" id="btnItems" aria-pressed="false">家具名稱</button>
   <button class="tool" id="btnReset">視角歸位</button>
 </div>
@@ -375,14 +377,50 @@ strip(-15.6,-11.6,.012,'#8d8a92'); strip(-11.6,-10.25,.016,'#e3d3bb'); strip(10.
 for(let z=-10;z<=10;z+=2.5){ const m=box(world,.14,.01,1.2,-13.6,.014,z,'#fff6e0',.004); m.castShadow=false; }
 const tree=(x,z,s,c)=>{ const g=new THREE.Group(); g.position.set(x,0,z); g.scale.setScalar(s); world.add(g); cyl(g,.13,.18,1.1,0,0,0,'#9a6540',10);
   for(const [a,b,d,r] of [[0,1.9,0,1],[.55,1.5,.25,.68],[-.55,1.55,-.2,.7],[.05,2.65,0,.66]]) mesh(new THREE.IcosahedronGeometry(r,3),toon(c),[a,b,d],g).receiveShadow=false; };
-tree(-7,10.5,1.1,'#7fb56a'); tree(-2,-11.5,1.3,'#8bbf6e'); tree(7,-10,1,'#74ab66'); tree(9.5,10.5,1.25,'#8bbf6e'); tree(2.5,13.5,.9,'#74ab66'); tree(-8.5,-9.5,.85,'#e9a06b'); tree(15,1.5,1,'#7fb56a');
-for(const [x,z,s] of [[-9,4.2,.5],[-5,-6,.45],[4,6.5,.5],[12.8,-5,.55],[12.6,6.2,.5],[-1.5,8.4,.4]]) for(const [a,b] of [[0,0],[.8,.25],[-.7,.3]]) mesh(new THREE.IcosahedronGeometry(s*(1-Math.abs(a)*.25),3),toon('#93c47b'),[x+a*s,s*.35,z+b*s],world).receiveShadow=false;
+tree(-7,10.5,1.1,'#7fb56a'); tree(-2,-12,1.3,'#8bbf6e'); tree(7,-10,1,'#74ab66'); tree(9.5,10.5,1.25,'#8bbf6e'); tree(2.5,13.5,.9,'#74ab66'); tree(-8.5,-9.5,.85,'#e9a06b'); tree(15,1.5,1,'#7fb56a');
+for(const [x,z,s] of [[-9,8.4,.5],[-5,-8.2,.45],[4,8.6,.5],[12.8,-5,.55],[12.6,6.2,.5],[-1.5,8.4,.4]]) for(const [a,b] of [[0,0],[.8,.25],[-.7,.3]]) mesh(new THREE.IcosahedronGeometry(s*(1-Math.abs(a)*.25),3),toon('#93c47b'),[x+a*s,s*.35,z+b*s],world).receiveShadow=false;
 const clouds=[[-15,17,-15,1.2],[13,19.5,-17,1.5],[20,15.5,9,1.05]].map(([x,y,z,s])=>{ const g=new THREE.Group(); g.position.set(x,y,z); g.scale.setScalar(s); scene.add(g);
   const m=new THREE.MeshToonMaterial({color:'#ffffff',gradientMap:ramp,emissive:'#ffffff',emissiveIntensity:.25});
   for(const [a,b,r] of [[0,0,1.2],[1.3,-.2,.85],[-1.3,-.25,.9],[.5,.6,.85]]) mesh(new THREE.IcosahedronGeometry(r,3),m,[a,b,0],g).castShadow=false; g.userData.x=x; return g; });
 
+/* ───────── 左右鄰居（只做外觀，尺寸照鄰居版模型） ───────── */
+maps.nbrick=brick('#dcc3ae','#d2b6a0','#efe1d2');         // 刻意淡一點，讓 Fish 家跳出來
+const next=new THREE.Group(); scene.add(next); let nextCut=1;
+function block(pts,lo,hi,side){                       // 平面（公分）往上長成一塊
+  const geo=new THREE.ExtrudeGeometry(planShape(pts),{depth:M(hi-lo),bevelEnabled:false}); geo.rotateX(-Math.PI/2);
+  const m=mesh(geo,[toon(FLAT.cement),side],[0,M(lo),0],next);
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,30),lineMat)); return m;
+}
+// 每戶：外側 y、內側 y（貼著 Fish 家）、兩側各自的後牆位置（後面是斜的）
+for(const {out,inn,bo,bi} of [{out:-436,inn:-17,bo:1971,bi:1946},{out:857,inn:437,bo:1898,bi:1923}]){
+  const s=Math.sign(out-inn), wall=skin('nbrick'), trim=toon(FLAT.trim), strip=(x0,x1,y0,y1,lo,h,m=wall)=>block(rect(x0,Math.min(y0,y1),x1,Math.max(y0,y1)),lo,lo+h,m);
+  block([[0,out],[bo,out],[bi,inn],[0,inn]],0,911,wall);                 // 1F～3F 蓋滿
+  block([[469,out],[bo,out],[bi,inn],[469,inn]],911,1230,wall);          // 4F 前面留露台
+  for(const e of [295,597,899]) strip(-3,bo-2,out+s*3,out-s*2,e,12,trim); // 樓板線
+  for(const e of [307,609,911]){                                         // 前陽台
+    strip(-97,0,out,inn,e-12,12,trim); strip(-97,-85,out,inn,e,120);
+    strip(-85,e===911?469:0,out,out-s*26,e,120); if(e!==911) strip(-85,0,inn+s*12,inn,e,120);
+  }
+  strip(469,495,out,inn,1230,100); strip(495,bo-2,out,out-s*26,1230,100);  // 頂樓矮牆；481～910 之間三戶相通
+  strip(912,bi,inn+s*26,inn,1230,100);
+  block([[bo-13,out],[bo,out],[bi,inn],[bi-13,inn]],1230,1330,wall);
+  // 頂樓樓梯出入口：依屋主說明放在側面中間（頂樓 x 469～1946 的中點），左右對稱；高度為示意
+  strip(1112,1302,inn+s*256,inn,1230,235); strip(1102,1312,inn+s*266,inn-s*2,1465,14,trim);
+  { const z=Z(inn+s*150), x=X(1112)-.01; box(next,.06,2.05,.98,x,12.31,z,'#e9d6b8',.015); box(next,.06,1.95,.82,x-.03,12.31,z,'#8f9aa0',.015); mesh(new THREE.SphereGeometry(.04,12,10),toon('#ffc94d'),[x-.08,13.25,z+.3],next); }
+  // 正面簡單的門窗（示意）
+  const zc=Z((out+inn)/2), fx=-.01;
+  const face=(w,h,x,y,z,c)=>box(next,.06,h,w,x,y,z,c,.015);
+  face(3,2.5,X(0)+fx,0,zc,'#a9b4ba'); for(let i=1;i<7;i++) face(2.9,.03,X(0)-.04,i*.36,zc,'#8f9aa0');
+  for(const e of [307,609,911]){ const x=X(e===911?469:0)+fx; face(2.7,2.25,x,M(e)+.02,zc,'#ffffff'); for(const k of [-1,1]) face(1.2,2.05,x-.02,M(e)+.1,zc+k*.64,'#aedbe4'); }
+}
+// 共用水塔：模型只有文字標示，位置與大小為示意
+{ const g=new THREE.Group(); g.position.set(X(790),M(1230)+.01,Z(210)); floors[5].g.add(g); g.position.y=.01;
+  { const z=-.95; for(const a of [-1,1]) for(const b of [-1,1]) box(g,.07,.5,.07,a*.42,0,z+b*.42,'#8f9aa0');
+    cyl(g,.68,.68,1.35,0,.5,z,'#cfdbe0',28); for(const y of [.8,1.15,1.5]) cyl(g,.7,.7,.04,0,y,z,'#a9b9c1',28);
+    cyl(g,.2,.68,.24,0,1.85,z,'#dfe8eb',28); cyl(g,.16,.16,.08,0,2.09,z,'#a9b9c1',16); } }
+
 /* ───────── 狀態與介面 ───────── */
-const state={floor:0,room:null,items:false,hover:null};       // floor 0 = 全棟
+const state={floor:0,room:null,items:false,next:true,hover:null};       // floor 0 = 全棟
 const nav=$('section'), card=$('card'), labels=$('labels');
 const mobile=()=>innerWidth<=760;
 const el=(tag,cls,text)=>{const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e;};
@@ -397,6 +435,7 @@ for(const f of floors) if(f){
   for(const it of f.items){ const e=el('span','lb-item off',it.name); labels.append(e);
     tags.push({e,f:it.f,item:it,pos:new THREE.Vector3(X(it.x),M(it.e+it.h)+.12,Z(it.y)),size:seen.has(it.name)?-1:0}); seen.add(it.name); }
 }
+const homeTag=el('span','lb-home off','Fish 家'); labels.append(homeTag); const homePos=new THREE.Vector3(X(-60),M(911)+1.75,0);
 const ping=a=>(a/3.305785).toFixed(1);
 function rows(list){ const d=el('dl'); for(const [k,v] of list) d.append(el('dt','',k),el('dd','',v)); return d; }
 function drawCard(){
@@ -424,7 +463,7 @@ function pick(f,room=null,move=true){
 let trip=null; const view={x:0,y:0};
 function goal(){
   const {floor:f,room:r}=state, tall=innerWidth<innerHeight, t=new THREE.Vector3(), dir=new THREE.Vector3(); let w,d;
-  if(!f){ t.set(.3,4.6,0); dir.set(-.8,.42,.95); w=26; d=21; }
+  if(!f){ t.set(.3,4.6,0); dir.set(-.8,.42,.95); w=27; d=22; if(state.next) dir.set(-1.05,.78,.62); }
   else { const [a,b]=LEVELS[f].x, y=M(LEVELS[f].elev);
     if(r){ t.set(X(r.cx),y+.6,Z(r.cy)); w=Math.max(6.5,M(r.w)*1.35); d=6.5; } else { t.set((X(a)+X(b))/2,y+.4,0); w=Math.max(9,M(b-a)*1.12); d=7.5; }
     tall&&!r ? dir.set(-.62,1.25,.16) : dir.set(-.3,1,.95); }
@@ -443,7 +482,7 @@ const ray=new THREE.Raycaster(), mouse=new THREE.Vector2();
 function hit(ev){
   mouse.set(ev.clientX/innerWidth*2-1,1-ev.clientY/innerHeight*2); ray.setFromCamera(mouse,camera);
   const f=state.floor, up=(o,k)=>{ while(o){ if(o.userData[k]!=null) return o.userData[k]; o=o.parent; } };
-  if(!f){ const h=ray.intersectObjects(floors.filter(Boolean).map(q=>q.g),true).find(h=>h.object.isMesh); return h&&{floor:up(h.object,'f')}; }
+  if(!f){ const h=ray.intersectObjects([...floors.filter(Boolean).map(q=>q.g),...(next.visible?[next]:[])],true).find(h=>h.object.isMesh), n=h&&up(h.object,'f'); return n?{floor:n}:null; }
   const F=floors[f], h=ray.intersectObjects([...F.rooms.map(r=>r.mesh),...F.items.map(i=>i.g)],true)[0]; if(!h) return null;
   const item=up(h.object,'item'); if(item) return {item}; return {room:up(h.object,'room')};
 }
@@ -458,6 +497,7 @@ canvas.addEventListener('pointerup',e=>{
 canvas.addEventListener('pointermove',e=>{ if(e.buttons||e.pointerType==='touch') return; state.hover=hit(e); canvas.classList.toggle('can-pick',!!(state.hover?.floor||state.hover?.room)); });
 canvas.addEventListener('pointerleave',e=>{ if(e.pointerType!=='touch') state.hover=null; });
 $('btnItems').onclick=e=>{ state.items=!state.items; e.currentTarget.setAttribute('aria-pressed',state.items); if(state.items&&!state.floor) pick(1); };
+$('btnNext').onclick=e=>{ state.next=!state.next; e.currentTarget.setAttribute('aria-pressed',state.next); if(state.floor) pick(0); else fly(); };
 $('btnReset').onclick=()=>fly();
 addEventListener('keydown',e=>{ if(e.ctrlKey||e.metaKey||e.altKey) return; if(/^[0-5]$/.test(e.key)) pick(+e.key); else if(e.key==='Escape') state.room?pick(state.floor):pick(0); });
 
@@ -470,6 +510,8 @@ function step(dt){
   controls.update();
   const rate=calm?1:1-Math.exp(-dt*7), sel=state.floor;
   const dx=camera.position.x-controls.target.x, dz=camera.position.z-controls.target.z, dl=Math.hypot(dx,dz)||1;
+  // 打開樓層時鄰居壓成矮矮的地基，不擋視線
+  const nc=!state.next?0:sel?.02:1; nextCut+=(nc-nextCut)*rate; if(Math.abs(nc-nextCut)<.002) nextCut=nc; next.scale.y=Math.max(.001,nextCut); next.visible=nextCut>.001;
   for(let i=1;i<=5;i++){ const f=floors[i], hide=sel&&i>sel?1:0;
     f.lift+=(hide-f.lift)*rate; if(Math.abs(hide-f.lift)<.004) f.lift=hide;
     f.g.visible=f.lift<1; f.g.position.y=f.base+f.lift*(5+(i-sel)*1.5); f.g.scale.setScalar(Math.max(.001,1-Math.max(0,f.lift-.35)/.65));
@@ -486,6 +528,7 @@ function step(dt){
   }
 }
 function place(){
+  homeTag.classList.toggle('off',!!state.floor||!state.next); if(!state.floor){ v.copy(homePos).project(camera); homeTag.style.transform=`translate(${((v.x+1)/2*innerWidth-homeTag.offsetWidth/2).toFixed(1)}px,${((1-v.y)/2*innerHeight-homeTag.offsetHeight/2).toFixed(1)}px)`; }
   const used=[]; const show=tags.filter(t=>t.f===state.floor&&(t.room||t.item.g.visible&&(state.items&&t.size>=0||state.hover?.item===t.item)));
   show.sort((a,b)=>(b.room===state.room&&!!b.room)-(a.room===state.room&&!!a.room)||(state.hover?.item===b.item&&!!b.item)-(state.hover?.item===a.item&&!!a.item)||b.size-a.size);
   for(const t of tags) if(!show.includes(t)) t.e.classList.add('off');
