@@ -89,7 +89,7 @@ canvas:active{cursor:grabbing}
 
 @media (max-width:760px){
   .title{left:16px;top:14px} .title h1{font-size:26px} .title p{display:none}
-  .tools{right:12px;top:12px;gap:6px} .tool{padding:0 9px;font-size:15px}
+  .tools{right:12px;top:12px;gap:4px} .tool{padding:0 7px;font-size:14px}
   .section{left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));width:auto;flex-direction:row}
   .section button{flex:1;min-width:0}
   .card{left:12px;right:12px;width:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 54px);max-height:34dvh;padding:12px 16px 14px}
@@ -117,6 +117,7 @@ canvas:active{cursor:grabbing}
   <button class="tool" id="btnExit">結束散步</button>
   <button class="tool" id="btnNight" aria-pressed="false">夜晚</button>
   <button class="tool" id="btnNext" aria-pressed="false">鄰居</button>
+  <button class="tool" id="btnCeil" aria-pressed="false">天花板</button>
   <button class="tool" id="btnItems" aria-pressed="false">家具名稱</button>
   <button class="tool" id="btnReset">視角歸位</button>
 </div>
@@ -395,6 +396,14 @@ sheet(floors[1].roof,1379,3.3,1508,3.02,-15,434,true);     // B：浴廁與廚�
   const parts=[box(g,.04,H,W,0,0,0,clearMat,.01)]; for(let i=0;i<n;i++) parts.push(box(g,.035,H,.06,.037,0,-W/2+(i+.5)*W/n,clearRib,.012));
   parts.forEach(m=>{ m.castShadow=m.receiveShadow=false; }); }
 
+/* ───────── 輕鋼架天花板（鐵皮屋頂底下的兩個空間，可開關） ───────── */
+const CEIL=270, ceilMat=new THREE.MeshToonMaterial({gradientMap:ramp,side:THREE.DoubleSide,color:'#c4c4c4',emissive:'#ffffff',emissiveIntensity:.1,
+  map:tex(256,256,.6,.6,(g,w,h)=>{ g.fillStyle='#8f969d'; g.fillRect(0,0,w,h); g.fillStyle='#ffffff'; g.fillRect(6,6,w-12,h-12); g.fillStyle='#e9ebee'; for(let i=0;i<46;i++) g.fillRect(16+(i*83)%(w-34),16+(i*137)%(h-34),4,4); })});
+const ceilParts=[[1,[[1516,12],[1851.5,12],[1833.2,407],[1516,407]]],                                   // 廚房
+  [2,[[910.5,80],[1156,80],[1156,188.8],[1352,188.8],[1352,407],[910.5,407]]],                        // 2F 房間（天井採光罩下方不做）
+  [2,[[1172.3,80],[1352,80],[1352,172.6],[1172.3,172.6]]]].map(([n,pts])=>{                            // 2F 浴廁
+  const geo=new THREE.ShapeGeometry(planShape(pts)); geo.rotateX(-Math.PI/2); const m=mesh(geo,ceilMat,[0,M(CEIL),0],floors[n].g); m.castShadow=m.receiveShadow=false; m.visible=false; return m; });
+
 /* ───────── 家具（位置、尺寸、角度都照模型） ───────── */
 const build = {
   '椅子'(g,w,h,d){ const tall=h>1, s=h*.48, c=tall?'#6fa8a0':'#e9a23b';
@@ -489,7 +498,7 @@ for(const {out,inn,bo,bi} of [{out:-436,inn:-17,bo:1971,bi:1946},{out:857,inn:43
     cyl(g,.2,.68,.24,0,1.85,z,'#dfe8eb',28); cyl(g,.16,.16,.08,0,2.09,z,'#a9b9c1',16); } }
 
 /* ───────── 狀態與介面 ───────── */
-const state={floor:0,room:null,items:false,next:false,hover:null,walk:null,night:false,who:2};       // floor 0 = 全棟
+const state={floor:0,room:null,items:false,next:false,hover:null,walk:null,night:false,who:2,ceilWalk:true,ceilView:false};       // floor 0 = 全棟
 const nav=$('section'), card=$('card'), labels=$('labels');
 const mobile=()=>innerWidth<=760;
 const el=(tag,cls,text)=>{const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e;};
@@ -525,13 +534,13 @@ function drawCard(){
 /* ───────── 日夜 ───────── */
 const LAMPS={ // 每層六盞燈（公分）
   0:[[1,183,196,190],[2,250,210,270],[3,150,210,270],[4,600,180,270],[1,630,184,200],[2,1100,300,260]],
-  1:[[1,183,196,190],[1,630,184,200],[1,1036,278,270],[1,1264,300,270],[1,1435,150,270],[1,1675,210,270]],
+  1:[[1,183,196,190],[1,630,184,200],[1,1036,278,270],[1,1264,300,270],[1,1435,150,240],[1,1675,210,270]],
   2:[[2,250,210,270],[2,650,160,270],[2,1010,300,270],[2,1250,300,270],[2,1262,126,250],[2,-42,210,270]],
   3:[[3,150,210,270],[3,350,210,270],[3,600,110,270],[3,845,270,270],[3,800,105,270],[3,-42,210,270]],
   4:[[4,600,180,270],[4,800,160,270],[4,700,290,270]], 5:[]};
 const lamps=Array.from({length:6},()=>{ const l=new THREE.PointLight('#ffddb0',0,6,1.1); scene.add(l); return l; });
-const fixtures=new THREE.Group(), lampGlow=new THREE.MeshBasicMaterial({color:'#fffaf0'}); scene.add(fixtures); fixtures.visible=false;  // 天花板燈（示意），散步時才看得到
-for(const f of [1,2,3,4]) for(const [n,x,y,h] of LAMPS[f]) if(h>=250){ const c=n===1&&x>1520||n===2&&x>911?294:n===4?289:294; mesh(new THREE.CylinderGeometry(.17,.19,.06,24),lampGlow,[X(x),M(LEVELS[n].elev+c)-.03,Z(y)],fixtures).castShadow=false; }
+const fixtures=new THREE.Group(), lampGlow=new THREE.MeshBasicMaterial({color:'#fffaf0'}); scene.add(fixtures); fixtures.visible=false; const gridLamps=[];  // 天花板燈（示意），散步時才看得到
+for(const f of [1,2,3,4]) for(const [n,x,y,h] of LAMPS[f]) if(h>=250){ const c=n===4?289:294, grid=n===1&&x>1520||n===2&&x>911; const m=mesh(new THREE.CylinderGeometry(.17,.19,.06,24),lampGlow,[X(x),M(LEVELS[n].elev+c)-.03,Z(y)],fixtures); m.castShadow=false; if(grid) gridLamps.push([m,M(LEVELS[n].elev)]); }
 const stars=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({color:'#fff3cf',size:3.2,sizeAttenuation:false,transparent:true,opacity:0,fog:false}));
 { const a=[]; for(let i=0;i<260;i++){ const u=i*i*1.7321+i*2.39996, h=.03+.97*((i*.754878)%1)**1.3, q=Math.sqrt(1-h*h); a.push(130*q*Math.cos(u),130*h-4,130*q*Math.sin(u)); } stars.geometry.setAttribute('position',new THREE.Float32BufferAttribute(a,3)); scene.add(stars); }
 const C=c=>new THREE.Color(c), TONE={bg:[C('#bfe4e6'),C('#1f2a55')],sun:[C('#fff0d2'),C('#9fb4ff')],sky:[C('#fff6e6'),C('#7f92d6')],gnd:[C('#b9a58a'),C('#4a4a72')],gndIn:[C('#e9dcc6'),C('#5a5578')]};
@@ -543,11 +552,15 @@ function lightUp(rate){
   mix(scene.background,'bg'); scene.fog.color.copy(scene.background); mix(sun.color,'sun'); mix(sky.color,'sky'); mix(sky.groundColor,w?'gndIn':'gnd');
   sun.intensity=num(2.1,.55); sky.intensity=w?num(2.5,1.15):num(1.75,1.0);
   stars.material.opacity=dark; stars.visible=dark>.01; cloudMats.forEach(m=>{ m.emissiveIntensity=.25*(1-dark); });
+  ceilMat.emissiveIntensity=num(.1,.04); const grid=ceilOn(); ceilParts.forEach(m=>{ m.visible=grid; }); gridLamps.forEach(([m,y])=>{ m.position.y=y+M(grid?CEIL:294)-.03; });
   lampGlow.color.setRGB(1,num(.98,.86),num(.94,.55)); fixtures.visible=!!w;
   const set=LAMPS[w?w.level:state.floor];
   lamps.forEach((l,i)=>{ const q=set[i]; if(q) l.position.set(X(q[1]),M(LEVELS[q[0]].elev+q[3])-.15,Z(q[2])); l.intensity=q?dark*2.1:0; });
 }
 $('btnNight').onclick=()=>setNight(!state.night);
+// 天花板：散步時預設有（抬頭才像真的），從上往下看時預設沒有（才看得到房間）；兩邊各記各的
+const ceilOn=()=>state.walk?state.ceilWalk:state.ceilView, showCeil=()=>$('btnCeil').setAttribute('aria-pressed',ceilOn());
+$('btnCeil').onclick=()=>{ if(state.walk) state.ceilWalk=!state.ceilWalk; else { state.ceilView=!state.ceilView; if(state.ceilView&&state.floor!==1&&state.floor!==2) pick(2); } showCeil(); };
 
 /* ───────── 散步：第一人稱，牆和樓梯都用量測資料判斷 ───────── */
 const OUTSIDE=-9;                                          // 低於這個高度就是在屋外
@@ -640,10 +653,10 @@ function putAt(key){
 function enterWalk(key){
   if(typeof key==='object'||key===undefined) key=Math.min(4,state.floor);
   putAt(key); state.hover=null; trip=null; controls.enabled=false; document.body.classList.add('walking');
-  camera.clearViewOffset(); camera.near=.05; camera.fov=walkFov(); camera.updateProjectionMatrix();
+  camera.clearViewOffset(); camera.near=.05; camera.fov=walkFov(); camera.updateProjectionMatrix(); showCeil();
   canvas.classList.remove('can-pick'); $('hint').textContent='W A S D 或方向鍵走路，拖曳畫面轉頭，按住 Shift 走快一點';
 }
-function endWalk(){ state.walk=null; state.snap=true; keys.clear(); stick.x=stick.y=0; controls.enabled=true; document.body.classList.remove('walking'); camera.near=.5; camera.fov=32; camera.updateProjectionMatrix(); const g=goal(); controls.target.copy(g.t); camera.position.copy(g.p); view.x=g.vx; view.y=g.vy; aim(); }
+function endWalk(){ state.walk=null; showCeil(); state.snap=true; keys.clear(); stick.x=stick.y=0; controls.enabled=true; document.body.classList.remove('walking'); camera.near=.5; camera.fov=32; camera.updateProjectionMatrix(); const g=goal(); controls.target.copy(g.t); camera.position.copy(g.p); view.x=g.vx; view.y=g.vy; aim(); }
 function leaveWalk(){ const w=state.walk; pick(w.z<OUTSIDE?0:w.level); }
 $('btnWalk').onclick=()=>enterWalk(); $('btnExit').onclick=leaveWalk;
 for(const i of [1,2,3,4]){ const b=el('button','',i+'F'); b.onclick=()=>putAt(i); $('jump').append(b); }
