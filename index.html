@@ -471,6 +471,7 @@ function drawCard(){
 function pick(f,room=null,move=true){
   state.floor=f; state.room=room;
   navBtn.forEach((b,i)=>b.setAttribute('aria-pressed',i===f));
+  $('btnNext').setAttribute('aria-pressed',state.next&&!f);    // 顏色跟著畫面上實際有沒有鄰居
   $('hint').textContent=f?'拖曳旋轉、滾輪縮放，點房間看說明':'點房子或左下角的樓層，把它打開來看';
   drawCard(); if(move) fly();
 }
@@ -513,7 +514,8 @@ canvas.addEventListener('pointerup',e=>{
 canvas.addEventListener('pointermove',e=>{ if(e.buttons||e.pointerType==='touch') return; state.hover=hit(e); canvas.classList.toggle('can-pick',!!(state.hover?.floor||state.hover?.room)); });
 canvas.addEventListener('pointerleave',e=>{ if(e.pointerType!=='touch') state.hover=null; });
 $('btnItems').onclick=e=>{ state.items=!state.items; e.currentTarget.setAttribute('aria-pressed',state.items); if(state.items&&!state.floor) pick(1); };
-$('btnNext').onclick=e=>{ state.next=!state.next; e.currentTarget.setAttribute('aria-pressed',state.next); if(state.floor) pick(0); else fly(); };
+// 打開樓層時鄰居是收起來的，這時按「鄰居」＝回到全棟並顯示鄰居
+$('btnNext').onclick=()=>{ state.next=state.floor?true:!state.next; pick(0); };
 $('btnReset').onclick=()=>fly();
 addEventListener('keydown',e=>{ if(e.ctrlKey||e.metaKey||e.altKey) return; if(/^[0-5]$/.test(e.key)) pick(+e.key); else if(e.key==='Escape') state.room?pick(state.floor):pick(0); });
 
