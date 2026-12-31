@@ -31,6 +31,15 @@ canvas:active{cursor:grabbing}
 .tool:hover{background:#fff}
 .tool[aria-pressed=true]{background:var(--sun)}
 
+/* 太陽、月亮：顯示現在是白天還是夜晚，點一下互換 */
+.sky{position:relative;flex:none;width:44px;height:44px;padding:0;border:2px solid var(--ink);border-radius:50%;background:#bfe4e6;overflow:hidden;transition:background-color .3s}
+.sky:hover{background:#d8f0f1}
+.sky svg{position:absolute;inset:6px;width:28px;height:28px;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .35s,opacity .25s}
+.sky .ray{fill:none;stroke-width:2.4}.sky .orb{fill:var(--sun)}.sky .star{fill:#fff3cf;stroke:none}
+.sky .moon{stroke:#fff3cf;opacity:0;transform:translateY(26px) rotate(-60deg)}
+.night .sky{background:#2f3d72;border-color:#fff3cf}.night .sky:hover{background:#3d4d8a}
+.night .sky .day{opacity:0;transform:translateY(-26px) rotate(60deg)}.night .sky .moon{opacity:1;transform:none}
+
 /* 樓層選單 */
 .section{position:fixed;left:24px;bottom:24px;display:flex;flex-direction:column;gap:6px;width:88px}
 .section button{height:44px;border:2px solid var(--ink);background:var(--paper);border-radius:12px;padding:0;text-align:center;line-height:1;transition:background-color .15s}
@@ -120,7 +129,7 @@ canvas:active{cursor:grabbing}
   .card{left:12px;right:12px;width:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 54px);max-height:34dvh;padding:12px 16px 14px}
   .card h2{font-size:21px} .card p{margin-top:4px} .card dl{margin-top:8px;padding-top:8px}
   .card .rooms{flex-wrap:nowrap;overflow-x:auto;margin-top:8px} .card .rooms button{flex:none}
-  .tools{flex-wrap:wrap}
+  .tools{flex-wrap:wrap;align-items:center} .sky{width:42px;height:42px} .sky svg{inset:5px}
   .lb-room{font-size:14px;padding:2px 8px}
   .tools{top:54px;left:12px;right:12px;justify-content:space-between} .walking .tools{top:12px;left:auto}
   .where-am{left:12px;right:12px;width:auto;top:66px;bottom:auto;padding:8px 12px 10px} .where-am strong{font-size:17px;margin-bottom:4px} .where-am canvas{height:62px}
@@ -141,11 +150,10 @@ canvas:active{cursor:grabbing}
   <button class="tool" id="btnWalk">散步</button>
   <button class="tool" id="btnExit">結束散步</button>
   <button class="tool" id="btnFind" aria-expanded="false" aria-controls="find" hidden>找東西</button>
-  <button class="tool" id="btnNight" aria-pressed="false">夜晚</button>
   <button class="tool" id="btnNext" aria-pressed="false">鄰居</button>
-  <button class="tool" id="btnCeil" aria-pressed="false">天花板</button>
-  <button class="tool" id="btnItems" aria-pressed="false">家具名稱</button>
+  <button class="tool" id="btnItems" aria-pressed="false" hidden>家具名稱</button>
   <button class="tool" id="btnReset">視角歸位</button>
+  <button class="sky" id="btnNight" aria-label="切換成夜晚" title="切換成夜晚"><svg class="day" viewBox="0 0 32 32" aria-hidden="true"><path class="ray" d="M16 3v3.500M16 25.500V29M3 16h3.500M25.500 16H29M6.800 6.800l2.500 2.500M22.700 22.700l2.500 2.500M6.800 25.200l2.500-2.500M22.700 9.300l2.500-2.500"/><circle class="orb" cx="16" cy="16" r="6.200"/></svg><svg class="moon" viewBox="0 0 32 32" aria-hidden="true"><path class="orb" d="M19.500 5.500A11 11 0 1 0 27 19.500 9 9 0 0 1 19.500 5.500z"/><path class="star" d="M24.500 5.500l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1z"/></svg></button>
 </div>
 <nav class="section" id="section" aria-label="樓層"></nav>
 <aside class="card" id="card" aria-live="polite" hidden></aside>
@@ -555,7 +563,7 @@ for(const {out,inn,bo,bi} of [{out:-436,inn:-17,bo:1971,bi:1946},{out:857,inn:43
     cyl(g,.2,.68,.24,0,1.85,z,'#dfe8eb',28); cyl(g,.16,.16,.08,0,2.09,z,'#a9b9c1',16); } }
 
 /* ───────── 狀態與介面 ───────── */
-const state={floor:0,room:null,items:false,next:false,hover:null,walk:null,night:false,who:2,ceilWalk:true,ceilView:false,find:false,focus:null,quiet:false,run:false};       // floor 0 = 全棟
+const state={floor:0,room:null,items:false,next:false,hover:null,walk:null,night:false,who:2,ceilView:false,find:false,focus:null,quiet:false,run:false};       // floor 0 = 全棟
 const nav=$('section'), card=$('card'), labels=$('labels');
 const mobile=()=>innerWidth<=760;
 const el=(tag,cls,text)=>{const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e;};
@@ -585,6 +593,7 @@ function drawCard(){
     const box=el('div','rooms'); [...floors[state.floor].rooms].sort((a,b)=>a.cx-b.cx).forEach(q=>{const b=el('button','',q.n); b.onclick=()=>pick(q.f,q); box.append(b);}); card.append(box);
   }
   if(r&&r.n==='天井走廊'){ const box=el('div','rooms'), b=el('button','go','走進天井抬頭看'); b.onclick=()=>enterWalk('well'); box.append(b); card.append(box); }
+  if(hasCeil(r)){ const box=el('div','rooms'), b=el('button','',state.ceilView?'拿掉天花板':'裝上天花板'); b.onclick=()=>{ state.ceilView=!state.ceilView; b.textContent=state.ceilView?'拿掉天花板':'裝上天花板'; }; box.append(b); card.append(box); }
   card.append(close); card.scrollTop=0;
 }
 
@@ -602,7 +611,7 @@ const stars=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial
 { const a=[]; for(let i=0;i<260;i++){ const u=i*i*1.7321+i*2.39996, h=.03+.97*((i*.754878)%1)**1.3, q=Math.sqrt(1-h*h); a.push(130*q*Math.cos(u),130*h-4,130*q*Math.sin(u)); } stars.geometry.setAttribute('position',new THREE.Float32BufferAttribute(a,3)); scene.add(stars); }
 const C=c=>new THREE.Color(c), TONE={bg:[C('#bfe4e6'),C('#1f2a55')],sun:[C('#fff0d2'),C('#9fb4ff')],sky:[C('#fff6e6'),C('#7f92d6')],gnd:[C('#b9a58a'),C('#4a4a72')],gndIn:[C('#e9dcc6'),C('#5a5578')]};
 let dark=0;
-function setNight(on){ state.night=on; $('btnNight').setAttribute('aria-pressed',on); document.body.classList.toggle('night',on); }
+function setNight(on){ state.night=on; $('btnNight').title=on?'切換成白天':'切換成夜晚'; $('btnNight').setAttribute('aria-label',$('btnNight').title); document.body.classList.toggle('night',on); }
 function lightUp(rate){
   dark+=((state.night?1:0)-dark)*rate; if(Math.abs((state.night?1:0)-dark)<.003) dark=state.night?1:0;
   const mix=(o,k)=>o.lerpColors(TONE[k][0],TONE[k][1],dark), w=state.walk, num=(a,b)=>a+(b-a)*dark;
@@ -615,9 +624,8 @@ function lightUp(rate){
   lamps.forEach((l,i)=>{ const q=set[i]; if(q) l.position.set(X(q[1]),M(LEVELS[q[0]].elev+q[3])-.15,Z(q[2])); l.intensity=q?dark*2.1:0; });
 }
 $('btnNight').onclick=()=>setNight(!state.night);
-// 天花板：散步時預設有（抬頭才像真的），從上往下看時預設沒有（才看得到房間）；兩邊各記各的
-const ceilOn=()=>state.walk?state.ceilWalk:state.ceilView, showCeil=()=>$('btnCeil').setAttribute('aria-pressed',ceilOn());
-$('btnCeil').onclick=()=>{ if(state.walk) state.ceilWalk=!state.ceilWalk; else { state.ceilView=!state.ceilView; if(state.ceilView&&state.floor!==1&&state.floor!==2) pick(2); } showCeil(); };
+// 天花板：散步時一定有（抬頭才像真的）；從上往下看時預設沒有（才看得到房間），只在有輕鋼架的那幾間說明卡裡可以裝上
+const ceilOn=()=>!!state.walk||state.ceilView, hasCeil=r=>!!r&&(r.f===1&&r.n==='廚房'||r.f===2&&(r.n==='房間'||r.n==='浴廁'));
 
 /* ───────── 散步：第一人稱，牆和樓梯都用量測資料判斷 ───────── */
 const OUTSIDE=-9;                                          // 低於這個高度就是在屋外
@@ -716,10 +724,10 @@ function enterWalk(key){
   openFind(false);
   if(typeof key==='object'||key===undefined) key=Math.min(4,state.floor);
   putAt(key); state.hover=null; trip=null; controls.enabled=false; document.body.classList.add('walking');
-  camera.clearViewOffset(); camera.near=.05; camera.fov=walkFov(); camera.updateProjectionMatrix(); showCeil();
+  camera.clearViewOffset(); camera.near=.05; camera.fov=walkFov(); camera.updateProjectionMatrix();
   canvas.classList.remove('can-pick');
 }
-function endWalk(){ state.walk=null; showCeil(); state.snap=true; keys.clear(); pad.clear(); state.run=false; controls.enabled=true; document.body.classList.remove('walking'); camera.near=.5; camera.fov=32; camera.updateProjectionMatrix(); const g=goal(); controls.target.copy(g.t); camera.position.copy(g.p); view.x=g.vx; view.y=g.vy; aim(); }
+function endWalk(){ state.walk=null; state.snap=true; keys.clear(); pad.clear(); state.run=false; controls.enabled=true; document.body.classList.remove('walking'); camera.near=.5; camera.fov=32; camera.updateProjectionMatrix(); const g=goal(); controls.target.copy(g.t); camera.position.copy(g.p); view.x=g.vx; view.y=g.vy; aim(); }
 function leaveWalk(){ const w=state.walk; pick(w.z<OUTSIDE?0:w.level); }
 $('btnWalk').onclick=()=>enterWalk(); $('btnExit').onclick=leaveWalk;
 for(const i of [1,2,3,4]){ const b=el('button','',i+'F'); b.onclick=()=>putAt(i); $('jump').append(b); }
@@ -751,7 +759,7 @@ FAMILY.forEach((h,i)=>{ const b=el('button'), [name,art]=FACES[i]; b.setAttribut
   s.addEventListener('contextmenu',e=>e.preventDefault()); }
 
 function pick(f,room=null,move=true){
-  const walked=!!state.walk; if(move) openFind(false); state.quiet=false; clearFocus(); state.floor=f; state.room=room; if(walked) endWalk();
+  const walked=!!state.walk; if(move) openFind(false); state.quiet=false; if(!hasCeil(room)) state.ceilView=false; clearFocus(); state.floor=f; state.room=room; if(walked) endWalk();
   navBtn.forEach((b,i)=>b.setAttribute('aria-pressed',i===f));
   $('btnNext').setAttribute('aria-pressed',state.next&&!f);    // 顏色跟著畫面上實際有沒有鄰居
   $('hint').textContent=f?'拖曳旋轉、滾輪縮放，點房間看說明':'點房子或左下角的樓層，把它打開來看';
