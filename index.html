@@ -13,7 +13,7 @@
   --ink:#4a2f2a; --ink-soft:#7d5f57; --brick:#c4553c; --brick-deep:#a23f2a;
   --paper:#fffaf1; --line:#ead9c4; --sun:#ffc94d; --sky:#bfe4e6;
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;touch-action:pan-x pan-y}          /* 鎖住瀏覽器的點兩下／兩指放大，面板仍可捲動；3D 畫面的縮放另外處理 */
 html,body{height:100%;margin:0}
 body{overflow:hidden;background:var(--sky);color:var(--ink);font-family:"Huninn","PingFang TC","Microsoft JhengHei",sans-serif;font-size:16px;line-height:1.6;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -92,7 +92,7 @@ canvas:active{cursor:grabbing}
 .panel{position:fixed;background:var(--paper);border:2px solid var(--ink);border-radius:16px;padding:12px 14px}
 .where-am{left:24px;bottom:24px;width:328px}
 .where-am strong{display:block;font-weight:400;font-size:20px;line-height:1.3;margin-bottom:8px}
-.where-am canvas{position:static;display:block;width:100%;height:66px;cursor:default;touch-action:auto}
+.where-am canvas{position:static;display:block;width:100%;height:66px;cursor:default;touch-action:pan-x pan-y}
 .jump{display:flex;gap:6px;margin-top:10px}
 .jump button{flex:1;height:44px;border:2px solid var(--line);background:#fff;border-radius:10px;padding:0}
 .jump button:hover{border-color:var(--ink)}
@@ -825,6 +825,7 @@ addEventListener('keydown',e=>{ if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing
   if(state.walk){ if(e.code==='Escape') return leaveWalk(); if(/^Digit[1-4]$/.test(e.code)) return putAt(+e.code[5]); if(/^(Key[WASD]|Arrow|Shift)/.test(e.code)){ keys.add(e.code); if(e.code.startsWith('Arrow')) e.preventDefault(); } return; }
   if(/^[0-5]$/.test(e.key)) pick(+e.key); else if(e.key==='Escape') state.room?pick(state.floor):pick(0); });
 
+for(const n of ['gesturestart','gesturechange']) document.addEventListener(n,e=>e.preventDefault(),{passive:false});   // iPhone 的兩指放大
 addEventListener('keyup',e=>keys.delete(e.code)); addEventListener('blur',()=>{ keys.clear(); pad.clear(); });
 
 /* ───────── 找東西：有 storage.json（真實物品，只留在本機、不上傳）就用它，沒有就用公開的 storage-demo.json ───────── */
